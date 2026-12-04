@@ -82,9 +82,10 @@ target_sources(${FSP_BSP_TARGET}
 #                 flash_map_backend.h. Bootloader project only. TF-M links its own
 #                 bootutil; these are here only so hal_data.h parses.
 #
-# This mirrors the include set e2 studio compiles ra_gen with. If a regenerated project needs
-# another path, read it from <project>/Debug/compile_commands.json (the entry for
-# ra_gen/hal_data.c) rather than guessing. Every entry is EXISTS-guarded, so the same list
+# This mirrors the include set the project compiles ra_gen with. If a regenerated project needs
+# another path, read it from that project's own compile_commands.json (the entry for
+# ra_gen/hal_data.c) rather than guessing: build/Debug/ in a RASC CMake project, Debug/ in an
+# e2 one. Every entry is EXISTS-guarded, so the same list
 # serves the secure and bootloader projects even though they enable different modules.
 #-------------------------------------------------------------------------------
 set(_generated_module_includes

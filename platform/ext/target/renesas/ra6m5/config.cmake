@@ -38,28 +38,24 @@ set(BL2                                 ON          CACHE BOOL      "Build BL2")
 # image is offset by 0x200 and does not boot. region_defs.h derives the correct values for
 # the C side, so the build reports only a "BL2_HEADER_SIZE redefined" warning.
 #
-# Read from the generated file the layout comes from, so a repartition carries through. These
-# are cache values: a change needs a clean CMake cache.
+# Read from the generated file the layout comes from, so a repartition carries through.
+# common/fsp_layout.cmake finds that file and fails the configure if it is absent: TF-M's
+# 0x400 defaults do not match this solution and would offset every signed image in its slot.
+# These are cache values: a change needs a clean CMake cache.
 #-------------------------------------------------------------------------------
-set(_ra6m5_linker_info "${FSP_S_APP_DIR}/Debug/bsp_linker_info.h")
-if(EXISTS "${_ra6m5_linker_info}")
-    foreach(_pair "BL2_HEADER_SIZE;___BL_0_P_H_SIZE" "BL2_TRAILER_SIZE;___BL_0_P_T_SIZE")
-        list(GET _pair 0 _tfm_var)
-        list(GET _pair 1 _bsp_sym)
-        file(STRINGS "${_ra6m5_linker_info}" _hit
-             REGEX "^[ \t]*#define[ \t]+BSP_PARTITION${_bsp_sym}[ \t]")
-        if(_hit)
-            string(REGEX REPLACE ".*\\(([^)]+)\\).*" "\\1" _val "${_hit}")
-            set(${_tfm_var} "${_val}" CACHE STRING "From the e2 solution partitioning")
-        endif()
-    endforeach()
-else()
-    message(WARNING
-        "RA6M5: ${_ra6m5_linker_info} not found while reading the MCUboot header/trailer "
-        "sizes. Falling back to TF-M's 0x400 defaults, which do NOT match this solution - "
-        "the signed images will be offset in their slots. Build the secure project in e2 "
-        "first, then configure with a clean CMake cache.")
-endif()
+include(${CMAKE_CURRENT_LIST_DIR}/../common/fsp_layout.cmake)
+fsp_layout_dir(FSP_S_LAYOUT_DIR "${FSP_S_APP_DIR}" "RA6M5")
+set(_ra6m5_linker_info "${FSP_S_LAYOUT_DIR}/bsp_linker_info.h")
+foreach(_pair "BL2_HEADER_SIZE;___BL_0_P_H_SIZE" "BL2_TRAILER_SIZE;___BL_0_P_T_SIZE")
+    list(GET _pair 0 _tfm_var)
+    list(GET _pair 1 _bsp_sym)
+    file(STRINGS "${_ra6m5_linker_info}" _hit
+         REGEX "^[ \t]*#define[ \t]+BSP_PARTITION${_bsp_sym}[ \t]")
+    if(_hit)
+        string(REGEX REPLACE ".*\\(([^)]+)\\).*" "\\1" _val "${_hit}")
+        set(${_tfm_var} "${_val}" CACHE STRING "From the solution partitioning")
+    endif()
+endforeach()
 set(MCUBOOT_IMAGE_NUMBER                2           CACHE STRING    "Dual image: S + NS")
 set(MCUBOOT_SIGNATURE_TYPE              "EC-P256"   CACHE STRING    "Match the solution")
 # TF-M requires PSA crypto for EC signatures (config/check_config.cmake:33). This also

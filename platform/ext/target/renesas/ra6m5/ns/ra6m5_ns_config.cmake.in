@@ -21,10 +21,16 @@ set(RA6M5_STDOUT_RTT           @RA6M5_STDOUT_RTT@           CACHE BOOL "stdout o
 set(RA6M5_RTT_BLOCKING         @RA6M5_RTT_BLOCKING@         CACHE BOOL "RTT blocks rather than dropping output")
 set(RA6M5_SPE_CRYPTO_HW_ACCELERATOR @CRYPTO_HW_ACCELERATOR@ CACHE BOOL "SPE built with the SCE9 accelerator")
 
-# The e2 project set the secure side was built against. The NS application needs the
-# non-secure project from the same solution: its Debug/memory_regions.ld places the NS image,
-# and a mismatch puts it at the wrong address with no build-time complaint.
+# The FSP project set the secure side was built against. The NS application needs the
+# non-secure project from the same solution: its memory_regions.ld places the NS image, and a
+# mismatch puts it at the wrong address with no build-time complaint.
 set(RA6M5_SPE_FSP_NS_APP_DIR   "@FSP_NS_APP_DIR@"           CACHE PATH "FSP NS project the SPE was built against")
+
+# Where that project keeps bsp_linker_info.h and the linker fragments: its root when RASC
+# generated it, Debug/ when e2 built it. Carried rather than resolved again, because the
+# installed ns/CMakeLists.txt sits outside the TF-M tree and cannot include
+# common/fsp_layout.cmake.
+set(RA6M5_SPE_FSP_NS_LAYOUT_DIR "@FSP_NS_LAYOUT_DIR@"       CACHE PATH "Generated layout directory of that project")
 
 # The toolchain. TF-M's toolchain_ns_GNUARM.cmake finds the compiler with
 # find_program(${CROSS_COMPILE}-gcc), which needs it on PATH. The SPE was built with an

@@ -130,18 +130,24 @@ if(NOT DEFINED FSP_NS_APP_DIR)
     set(FSP_NS_APP_DIR ${RA6M5_SPE_FSP_NS_APP_DIR})
 endif()
 
+# Resolved here rather than taken from RA6M5_SPE_FSP_NS_LAYOUT_DIR, so that overriding
+# FSP_NS_APP_DIR moves the layout with it. This directory is inside the TF-M tree, unlike the
+# installed platform/ns, so the shared resolver is reachable.
+include(${CMAKE_CURRENT_LIST_DIR}/../../common/fsp_layout.cmake)
+fsp_layout_dir(FSP_NS_LAYOUT_DIR "${FSP_NS_APP_DIR}" "RA6M5")
+
 # The solution emits one or the other depending on the toolchain it was generated for.
 if(CMAKE_C_COMPILER_ID STREQUAL "IAR")
-    set(RA6M5_NS_REGIONS Debug/memory_regions.icf)
+    set(RA6M5_NS_REGIONS memory_regions.icf)
 else()
-    set(RA6M5_NS_REGIONS Debug/memory_regions.ld)
+    set(RA6M5_NS_REGIONS memory_regions.ld)
 endif()
 
-if(NOT EXISTS ${FSP_NS_APP_DIR}/${RA6M5_NS_REGIONS})
+if(NOT EXISTS ${FSP_NS_LAYOUT_DIR}/${RA6M5_NS_REGIONS})
     message(FATAL_ERROR
-        "RA6M5: ${FSP_NS_APP_DIR}/${RA6M5_NS_REGIONS} not found. The solution emits the "
-        "layout during the e2 build - build the non-secure project in e2 studio once, then "
-        "re-run cmake. Note the toolchain: a GCC solution emits .ld, an IAR one .icf.")
+        "RA6M5: ${FSP_NS_LAYOUT_DIR}/${RA6M5_NS_REGIONS} not found. Regenerate the "
+        "non-secure project, then re-run cmake. Note the toolchain: a GCC solution emits "
+        ".ld, an IAR one .icf.")
 endif()
 
 # An error, not a warning. The NS image is placed by the FSP project's own generated linker
@@ -235,7 +241,7 @@ endif()
 #-------------------------------------------------------------------------------
 # Link
 #
-# FSP's own linker script, which INCLUDEs Debug/memory_regions.ld, so a repartitioned
+# FSP's own linker script, which INCLUDEs memory_regions.ld by bare name, so a repartitioned
 # solution carries through with no edit here.
 #-------------------------------------------------------------------------------
 # No file argument: the NS-side macro takes the script from platform_ns'
@@ -244,11 +250,11 @@ endif()
 target_add_scatter_file(tfm_ns)
 if(CMAKE_C_COMPILER_ID STREQUAL "IAR")
     target_link_options(tfm_ns PRIVATE
-        "SHELL:--config_search ${FSP_NS_APP_DIR}/Debug"
+        "SHELL:--config_search ${FSP_NS_LAYOUT_DIR}"
         "SHELL:--config_search ${FSP_NS_APP_DIR}")
 else()
     target_link_options(tfm_ns PRIVATE
-        -L${FSP_NS_APP_DIR}/Debug
+        -L${FSP_NS_LAYOUT_DIR}
         -L${FSP_NS_APP_DIR})
 endif()
 
