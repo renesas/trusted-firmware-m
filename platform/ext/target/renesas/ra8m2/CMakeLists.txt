@@ -28,13 +28,18 @@ set(FSP_BL2_APP_DIR "" CACHE PATH "e2 solution bootloader project (ra8m2_mcuboot
 set(FSP_S_APP_DIR   "" CACHE PATH "e2 solution secure project (ra8m2_secure)")
 set(FSP_NS_APP_DIR  "" CACHE PATH "e2 solution non-secure project (ra8m2_nonsecure)")
 
+# Where each project keeps bsp_linker_info.h and the linker fragments. config.cmake has
+# already resolved the secure one; included again here so this file does not depend on
+# being read after it.
+include(${CMAKE_CURRENT_LIST_DIR}/../common/fsp_layout.cmake)
+
 #-------------------------------------------------------------------------------
 # Validation + source selection helpers
 #-------------------------------------------------------------------------------
 
-# The e2 build emits the generated layout (bsp_linker_info.h, memory_regions.ld, fsp_gen.ld)
-# into <project>/Debug/, which is deliberately not committed. Fail at configure time if the
-# project has not been built in e2, rather than with a missing-header error deep in the compile.
+# Fail at configure time on a directory that is not a generated FSP project, rather than with
+# a missing-header error deep in the compile. Where that project keeps its layout files is a
+# separate question, and common/fsp_layout.cmake answers it.
 function(fsp_validate_project dir role)
     if(NOT EXISTS "${dir}")
         message(FATAL_ERROR "RA8M2: FSP ${role} project not found: ${dir}")
@@ -43,15 +48,9 @@ function(fsp_validate_project dir role)
         if(NOT EXISTS "${dir}/${sub}")
             message(FATAL_ERROR
                 "RA8M2: ${dir} does not look like a generated FSP project "
-                "(missing ${sub}/). Generate it in e2 studio first.")
+                "(missing ${sub}/). Generate it with RASC first.")
         endif()
     endforeach()
-    if(NOT EXISTS "${dir}/Debug/bsp_linker_info.h")
-        message(FATAL_ERROR
-            "RA8M2: ${dir}/Debug/bsp_linker_info.h is missing.\n"
-            "The solution carries the flash layout and emits it during the e2 build. "
-            "Build the ${role} project in e2 studio once, then re-run cmake.")
-    endif()
 endfunction()
 
 # Glob the FSP sources of a generated project. Non-secure only.
@@ -118,10 +117,10 @@ function(fsp_collect_sources out_var dir role)
     set(${out_var} "${_src}" PARENT_SCOPE)
 endfunction()
 
-function(fsp_collect_includes out_var dir)
+function(fsp_collect_includes out_var dir layout_dir)
     set(_inc
         "${dir}"
-        "${dir}/Debug"                       # bsp_linker_info.h - generated layout
+        "${layout_dir}"                      # bsp_linker_info.h - generated layout
         "${dir}/ra/fsp/inc"
         "${dir}/ra/fsp/inc/api"
         "${dir}/ra/fsp/inc/instances"
@@ -321,7 +320,14 @@ endfunction()
 # Secure side
 #-------------------------------------------------------------------------------
 fsp_validate_project("${FSP_S_APP_DIR}" "secure")
-fsp_collect_includes(FSP_S_INCLUDES "${FSP_S_APP_DIR}")
+fsp_collect_includes(FSP_S_INCLUDES "${FSP_S_APP_DIR}" "${FSP_S_LAYOUT_DIR}")
+
+# Resolved here rather than beside the non-secure image below: the NSPE build is handed this
+# directory through ra8m2_ns_config.cmake, which is written whether or not
+# RA8M2_NS_IN_SPE_BUILD is on.
+if(FSP_NS_APP_DIR)
+    fsp_layout_dir(FSP_NS_LAYOUT_DIR "${FSP_NS_APP_DIR}" "RA8M2")
+endif()
 
 #-------------------------------------------------------------------------------
 # bsp_partitions.h - the partition macros, extracted from the solution
@@ -354,7 +360,7 @@ fsp_collect_includes(FSP_S_INCLUDES "${FSP_S_APP_DIR}")
 #-------------------------------------------------------------------------------
 set(FSP_PARTITION_HEADER_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set(FSP_PARTITION_HEADER "${FSP_PARTITION_HEADER_DIR}/bsp_partitions.h")
-set(FSP_LINKER_INFO_SRC "${FSP_S_APP_DIR}/Debug/bsp_linker_info.h")
+set(FSP_LINKER_INFO_SRC "${FSP_S_LAYOUT_DIR}/bsp_linker_info.h")
 
 file(STRINGS "${FSP_LINKER_INFO_SRC}" _partition_defs
      REGEX "^[ \t]*#define[ \t]+BSP_PARTITION_[A-Za-z0-9_]+[ \t]")
@@ -405,26 +411,28 @@ set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${FSP_LINKER_INF
 set(FSP_OFS_HEADER "${FSP_PARTITION_HEADER_DIR}/option_settings.h")
 
 # The generated memory-regions file; its name and syntax depend on the project's toolchain:
-#   IAR  Debug/memory_regions.icf   "define symbol NAME = 0xVALUE;"
-#   GNU  Debug/memory_regions.ld    "NAME = 0xVALUE;"
+#   IAR  memory_regions.icf   "define symbol NAME = 0xVALUE;"
+#   GNU  memory_regions.ld     "NAME = 0xVALUE;"
 # Both carry the same OPTION_SETTING_* addresses, so either is accepted.
+fsp_layout_dir(FSP_BL2_LAYOUT_DIR "${FSP_BL2_APP_DIR}" "RA8M2")
 set(FSP_MEMREGIONS_SRC "")
 foreach(_cand "memory_regions.icf" "memory_regions.ld")
-    if(EXISTS "${FSP_BL2_APP_DIR}/Debug/${_cand}")
-        set(FSP_MEMREGIONS_SRC "${FSP_BL2_APP_DIR}/Debug/${_cand}")
+    if(EXISTS "${FSP_BL2_LAYOUT_DIR}/${_cand}")
+        set(FSP_MEMREGIONS_SRC "${FSP_BL2_LAYOUT_DIR}/${_cand}")
         break()
     endif()
 endforeach()
 
 if(NOT FSP_MEMREGIONS_SRC)
     message(FATAL_ERROR
-        "RA8M2: neither Debug/memory_regions.icf nor Debug/memory_regions.ld is in
+        "RA8M2: neither memory_regions.icf nor memory_regions.ld is in
 "
-        "  ${FSP_BL2_APP_DIR}
+        "  ${FSP_BL2_LAYOUT_DIR}
 "
         "One of them carries the option-setting (OFS) addresses, which must never be "
-        "hand-written - see the note above. The solution emits it during the e2 build; "
-        "rebuild the bootloader project there.")
+        "hand-written - see the note above. RASC writes it to the project root when it "
+        "generates; an e2 build writes it to Debug/. Generate or build the bootloader "
+        "project once, then re-run cmake.")
 endif()
 
 file(STRINGS "${FSP_MEMREGIONS_SRC}" _ofs_lines
@@ -716,7 +724,7 @@ endif()
 #-------------------------------------------------------------------------------
 if(BL2)
     fsp_validate_project("${FSP_BL2_APP_DIR}" "bootloader")
-    fsp_collect_includes(FSP_BL2_INCLUDES "${FSP_BL2_APP_DIR}")
+    fsp_collect_includes(FSP_BL2_INCLUDES "${FSP_BL2_APP_DIR}" "${FSP_BL2_LAYOUT_DIR}")
 
     # FSP module libraries for the bootloader. Its e2 project also contains r_sce, rm_psa_crypto
     # and rm_mcuboot_port for the standalone build. rm_psa_crypto and rm_mcuboot_port are never
@@ -1039,7 +1047,7 @@ set(RA8M2_NS_IN_SPE_BUILD OFF CACHE BOOL
 if(FSP_NS_APP_DIR AND RA8M2_NS_IN_SPE_BUILD)
     fsp_validate_project("${FSP_NS_APP_DIR}" "non-secure")
     fsp_collect_sources(FSP_NS_SOURCES "${FSP_NS_APP_DIR}" "NS")
-    fsp_collect_includes(FSP_NS_INCLUDES "${FSP_NS_APP_DIR}")
+    fsp_collect_includes(FSP_NS_INCLUDES "${FSP_NS_APP_DIR}" "${FSP_NS_LAYOUT_DIR}")
 
     # ns/syscalls_ns.c supplies the newlib stubs; see its install rule below.
     add_executable(tfm_ns
@@ -1099,10 +1107,11 @@ if(FSP_NS_APP_DIR AND RA8M2_NS_IN_SPE_BUILD)
         RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
     )
 
-    # FSP's own linker script - it INCLUDEs Debug/memory_regions.ld, so the NS image
-    # follows a repartitioned solution with no edit here.
+    # FSP's own linker script - it INCLUDEs memory_regions.ld by bare name, which ld resolves
+    # from the search path below, so the NS image follows a repartitioned solution with no
+    # edit here.
     target_add_scatter_file(tfm_ns ${FSP_NS_APP_DIR}/script/fsp.ld)
-    target_link_options(tfm_ns PRIVATE -L${FSP_NS_APP_DIR}/Debug -L${FSP_NS_APP_DIR})
+    target_link_options(tfm_ns PRIVATE -L${FSP_NS_LAYOUT_DIR} -L${FSP_NS_APP_DIR})
     add_convert_to_bin_target(tfm_ns)
 endif()
 

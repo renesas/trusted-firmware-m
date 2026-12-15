@@ -98,8 +98,8 @@ target_include_directories(platform_ns
         ${RA8M2_SPE_FSP_NS_APP_DIR}/ra_cfg/fsp_cfg
         ${RA8M2_SPE_FSP_NS_APP_DIR}/ra_cfg/fsp_cfg/bsp
         ${RA8M2_SPE_FSP_NS_APP_DIR}/src
-        # Debug/ holds the generated layout: bsp_linker_info.h and the linker fragments.
-        ${RA8M2_SPE_FSP_NS_APP_DIR}/Debug
+        # The generated layout: bsp_linker_info.h and the linker fragments.
+        ${RA8M2_SPE_FSP_NS_LAYOUT_DIR}
 )
 
 # PUBLIC: the application compiles FSP headers too (hal_data.h from main.c) and must see the
@@ -234,14 +234,14 @@ set_target_properties(platform_ns PROPERTIES
 # tf-m-tests' regression app links platform_ns but knows nothing about FSP, and without this
 # fails with "cannot open linker script file memory_regions.ld". ILINK resolves an ICF
 # "include" through --config_search, its counterpart of ld's -L here: fsp.icf includes
-# memory_regions.icf and fsp_gen.icf by bare name, both in Debug/.
+# memory_regions.icf and fsp_gen.icf by bare name, both in the layout directory.
 if(CMAKE_C_COMPILER_ID STREQUAL "IAR")
     target_link_options(platform_ns INTERFACE
-        "SHELL:--config_search ${RA8M2_SPE_FSP_NS_APP_DIR}/Debug"
+        "SHELL:--config_search ${RA8M2_SPE_FSP_NS_LAYOUT_DIR}"
         "SHELL:--config_search ${RA8M2_SPE_FSP_NS_APP_DIR}")
 else()
     target_link_options(platform_ns INTERFACE
-        -L${RA8M2_SPE_FSP_NS_APP_DIR}/Debug
+        -L${RA8M2_SPE_FSP_NS_LAYOUT_DIR}
         -L${RA8M2_SPE_FSP_NS_APP_DIR})
 endif()
 
