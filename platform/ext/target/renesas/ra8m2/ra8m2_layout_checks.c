@@ -134,18 +134,29 @@ RA8M2_CHECK_SLOT(1);
 RA8M2_CHECK_SLOT(2);
 RA8M2_CHECK_SLOT(3);
 
-/* A secondary slot holds a copy of the whole primary image. The primary describes that image
- * as the solution's application regions, two for the secure image because the code and the
- * NSC veneers carry different TrustZone attributes; the secondary is a single I region. The
- * generator schema requires equal sizes (linker_macros.j2: "Secondary images must be same
- * size as the area allocated for the project"), or an upgrade overruns or wastes the slot. */
-_Static_assert(BSP_PARTITION___BL_0_S_I_SIZE ==
-                   (BSP_PARTITION_FLASH_CPU0_S_SIZE + BSP_PARTITION_FLASH_CPU0_C_SIZE),
-               "RA8M2: image 0 secondary is not the size of the primary image "
-               "(FLASH_CPU0_S + FLASH_CPU0_C).");
-_Static_assert(BSP_PARTITION___BL_1_S_I_SIZE == BSP_PARTITION_FLASH_CPU0_N_SIZE,
-               "RA8M2: image 1 secondary is not the size of the primary image "
-               "(FLASH_CPU0_N).");
+/* A secondary slot holds a copy of the whole primary image, so an upgrade needs the two the
+ * same size (linker_macros.j2: "Secondary images must be same size as the area allocated for
+ * the project"). A solution that carries no upgrade path may instead shrink its secondaries
+ * to reclaim the space for the primaries, and then the sizes deliberately differ. Only the
+ * floor below is common to both, so that is what is checked here; a solution that does intend
+ * to upgrade must size its secondaries itself.
+ *
+ * The floor is one erase sector rather than nothing. BL2 reads the secondary header before it
+ * decides the swap type, and flash_area_read() rejects every read of a zero-length area. The
+ * header then stays whatever boot_data held, which is neither the image magic nor the erased
+ * value, so boot_check_header_erased() reports the slot as populated and validation runs on
+ * reads that cannot succeed. One real sector reads back erased and ends that path at once.
+ *
+ * TODO: restore the equal-size assertions once the non-secure slots move to OSPI. The
+ * secondaries were shrunk only because both images and both their copies had to fit in MRAM;
+ * external flash removes that pressure, and an upgrade needs a secondary that can hold a
+ * whole primary image. Until then this port cannot install an update. */
+_Static_assert(FLASH_AREA_2_SIZE >= FLASH_AREA_IMAGE_SECTOR_SIZE,
+               "RA8M2: image 0 secondary slot is smaller than one erase sector. BL2 cannot "
+               "read its header, so the slot never reads as erased.");
+_Static_assert(FLASH_AREA_3_SIZE >= FLASH_AREA_IMAGE_SECTOR_SIZE,
+               "RA8M2: image 1 secondary slot is smaller than one erase sector. BL2 cannot "
+               "read its header, so the slot never reads as erased.");
 
 /* ---------------------------------------------------------------------------------
  * OTP / NV counter area size.
