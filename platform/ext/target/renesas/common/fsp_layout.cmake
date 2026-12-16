@@ -60,6 +60,7 @@ function(fsp_layout_dir out_var dir part)
         message(STATUS "${part}: layout from ${dir} (a Debug/ copy is present too and agrees)")
         set(${out_var} "${dir}" PARENT_SCOPE)
     elseif(EXISTS "${_root_hdr}")
+        message(STATUS "${part}: layout from ${dir} - a generated project root")
         set(${out_var} "${dir}" PARENT_SCOPE)
     elseif(EXISTS "${_debug_hdr}")
         message(STATUS
